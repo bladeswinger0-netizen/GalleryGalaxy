@@ -1,0 +1,103 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_PROTECTED_SIGNING: ${{ secrets.GALLERYX_SIGNING_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      # Preferred: stable signing key stored only in repository Actions secrets.
+      # Never upload the keystore or write its contents to the repository.
+      - name: Configure protected release signing
+        if: ${{ env.HAS_PROTECTED_SIGNING == 'true' }}
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.GALLERYX_SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.GALLERYX_SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.GALLERYX_SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.GALLERYX_SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+          KEYSTORE="$RUNNER_TEMP/galleryx-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          {
+            echo "GALLERYX_KEYSTORE_PATH=$KEYSTORE"
+            echo "GALLERYX_KEYSTORE_PASSWORD=$STORE_PASSWORD"
+            echo "GALLERYX_KEY_ALIAS=$KEY_ALIAS"
+            echo "GALLERYX_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      # Fork PRs and first-time builds get an ephemeral CI-only key.
+      # Such APKs are test artifacts and cannot update installs signed by another key.
+      - name: Configure ephemeral CI signing
+        if: ${{ env.HAS_PROTECTED_SIGNING != 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/galleryx-ci-only.jks"
+          keytool -genkeypair -noprompt \
+            -keystore "$KEYSTORE" \
+            -storepass "ci-only-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            -keypass "ci-only-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            -alias galleryx-ci \
+            -keyalg RSA -keysize 3072 -validity 30 \
+            -dname "CN=GalleryX CI Only"
+          chmod 600 "$KEYSTORE"
+          {
+            echo "GALLERYX_KEYSTORE_PATH=$KEYSTORE"
+            echo "GALLERYX_KEYSTORE_PASSWORD=ci-only-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            echo "GALLERYX_KEY_ALIAS=galleryx-ci"
+            echo "GALLERYX_KEY_PASSWORD=ci-only-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: gradle assembleRelease --stacktrace
+
+      - name: Verify APK has no network permission
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAPT="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name aapt | sort -V | tail -1)"
+          test -n "$AAPT"
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          PERMS="$("$AAPT" dump permissions "$APK")"
+          printf '%s\n' "$PERMS"
+          if printf '%s\n' "$PERMS" | grep -qE 'android.permission.(INTERNET|ACCESS_NETWORK_STATE|ACCESS_WIFI_STATE|CHANGE_NETWORK_STATE|CHANGE_WIFI_STATE)'; then
+            echo "Unexpected network permission found"
+            exit 1
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GalleryX-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
