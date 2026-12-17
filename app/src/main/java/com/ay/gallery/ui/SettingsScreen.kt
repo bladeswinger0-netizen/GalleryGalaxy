@@ -1,6 +1,15 @@
 package com.ay.gallery.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -99,13 +108,130 @@ fun SettingsScreen(vm: GalleryViewModel, activity: FragmentActivity) {
                 authenticate(activity, if (on) "Turn on app lock" else "Turn off app lock",
                     onSuccess = { vm.setAppLock(on) }, onFailure = { vm.message = it })
             }
-            Text(
-                if (hasInternet) "Warning: this build declares the internet permission."
-                else "Verified on this phone just now: GalleryX has no internet permission.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
             Section("About")
-            Text("GalleryX 5.1.2 Royal", style = MaterialTheme.typography.bodyMedium)
+
+            val gold = Color(0xFFD8B56A)
+            val mutedGold = Color(0xFFB99A5C)
+            val privacyGreen = Color(0xFF8ED6A5)
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF0B0B0D),
+                border = BorderStroke(1.dp, gold.copy(alpha = 0.42f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.Start,
+                ) {
+                    Text(
+                        "A²  /  DIGITAL EXPERIENCES",
+                        color = mutedGold,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+
+                    Spacer(Modifier.height(5.dp))
+
+                    Text(
+                        "A² presents",
+                        color = gold,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+
+                    Text(
+                        "GalleryX",
+                        color = Color.White,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+
+                    Text(
+                        "Every memory. A world of your own.",
+                        color = Color(0xFFE0D4B8),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+
+                    Text(
+                        "VERSION 5.1.2  •  ROYAL EDITION",
+                        color = Color(0xFF929292),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(17.dp),
+                        color = Color(0xFF142019),
+                        border = BorderStroke(
+                            1.dp,
+                            privacyGreen.copy(alpha = 0.30f),
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(15.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Text(
+                                "◈  THE PRIVACY PROMISE",
+                                color = privacyGreen,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+
+                            Text(
+                                if (hasInternet)
+                                    "Internet permission detected."
+                                else
+                                    "Zero internet permission.",
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+
+                            Text(
+                                if (hasInternet)
+                                    "This build declares internet access. The offline verification could not be passed."
+                                else
+                                    "Verified on this phone just now: GalleryX has no internet permission.",
+                                color = Color(0xFFC4CEC7),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+
+                            Text(
+                                if (hasInternet)
+                                    "PRIVACY STATUS  •  REVIEW REQUIRED"
+                                else
+                                    "✓  YOUR PHOTOS STAY ON YOUR DEVICE",
+                                color = if (hasInternet) Color(0xFFFFB4AB) else privacyGreen,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(3.dp))
+
+                    Text(
+                        "PRIVATE BY DESIGN. OFFLINE BY NATURE.",
+                        color = mutedGold,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+
+                    Text(
+                        "A² PRESENTS  ©",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF777777),
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.End,
+                    )
+                }
+            }
         }
     }
 }
