@@ -49,16 +49,41 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class Kind(val label: String) { ALL("All"), PHOTOS("Photos"), VIDEOS("Videos"), FAVS("Favorites") }
+private enum class Kind(val label: String) {
+    ALL("All"),
+    PHOTOS("Photos"),
+    VIDEOS("Videos"),
+    FAVS("Favorites"),
+    SCREENSHOTS("Screenshots"),
+    LARGE("Large files"),
+    RECENT("Last 30 days"),
+    PANORAMAS("Panoramas"),
+}
 
-private val monthFmt = SimpleDateFormat("MMMM yyyy", Locale.ENGLISH)
+private val monthFmt = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
+private const val LARGE_FILE_BYTES = 25L * 1024L * 1024L
+private const val RECENT_WINDOW_MS = 30L * 24L * 60L * 60L * 1000L
 
 /** Searches file name, album, and month/year ("march 2025"). Every word must match. */
 private fun matches(item: MediaItem, tokens: List<String>, textHits: Set<String>): Boolean {
     if (tokens.isEmpty() || item.key in textHits) return true
-    val hay = (item.name + " " + item.bucketName + " " + monthFmt.format(Date(item.dateTaken))).lowercase()
+    val hay = (item.name + " " + item.bucketName + " " + monthFmt.format(Date(item.dateTaken))).lowercase(Locale.ROOT)
     return tokens.all { hay.contains(it) }
 }
+
+private fun matchesKind(item: MediaItem, kind: Kind, favorite: Boolean, now: Long): Boolean =
+    when (kind) {
+        Kind.ALL -> true
+        Kind.PHOTOS -> !item.isVideo
+        Kind.VIDEOS -> item.isVideo
+        Kind.FAVS -> favorite
+        Kind.SCREENSHOTS -> !item.isVideo && isScreenshot(item.bucketName, item.name)
+        Kind.LARGE -> item.size >= LARGE_FILE_BYTES
+        Kind.RECENT -> item.dateTaken >= now - RECENT_WINDOW_MS && item.dateTaken <= now + 5L * 60L * 1000L
+        Kind.PANORAMAS -> !item.isVideo && item.width > 0 && item.height > 0 &&
+            (item.width.toFloat() / item.height.toFloat() >= 2f ||
+                item.height.toFloat() / item.width.toFloat() >= 2f)
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,20 +91,17 @@ fun SearchScreen(vm: GalleryViewModel, padding: PaddingValues) {
     val items by vm.items.collectAsState()
     val settings by vm.settings.collectAsState()
     var kind by remember { mutableStateOf(Kind.ALL) }
-    val tokens = vm.query.trim().lowercase().split(" ").filter { it.isNotBlank() }
+    val tokens = vm.query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotBlank() }
     var textHits by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(vm.query, vm.ocrVersion) {
         delay(250)
         textHits = vm.ocrSearch(tokens)
     }
-    val results = remember(items, vm.query, kind, settings, textHits) {
-        items.filter {
-            matches(it, tokens, textHits) && when (kind) {
-                Kind.ALL -> true
-                Kind.PHOTOS -> !it.isVideo
-                Kind.VIDEOS -> it.isVideo
-                Kind.FAVS -> settings.isFavorite(it)
-            }
+    val now = System.currentTimeMillis()
+    val results = remember(items, vm.query, kind, settings, textHits, now / 60_000L) {
+        items.filter { item ->
+            matches(item, tokens, textHits) &&
+                matchesKind(item, kind, settings.isFavorite(item), now)
         }
     }
     val selecting = vm.selected.isNotEmpty()
@@ -141,14 +163,21 @@ fun SearchScreen(vm: GalleryViewModel, padding: PaddingValues) {
                     Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Kind.entries.forEach { k ->
-                        FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k.label) })
+                    Kind.entries.forEach { filter ->
+                        FilterChip(
+                            selected = kind == filter,
+                            onClick = { kind = filter },
+                            label = { Text(filter.label) },
+                        )
                     }
                 }
             }
         },
     ) { inner ->
-        if (results.isEmpty()) EmptyState("No matches", Modifier.padding(inner))
+        if (results.isEmpty()) EmptyState(
+            if (vm.query.isBlank() && kind == Kind.ALL) "No photos or videos found" else "No matches",
+            Modifier.padding(inner),
+        )
         else MediaGrid(
             items = results,
             columns = settings.columns,
